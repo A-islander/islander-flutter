@@ -11,6 +11,7 @@ class StorageService {
   static const String keyUserId = 'userId';
   static const String keyTheme = 'theme';
   static const String keyImgToken = 'imgToken';
+  static const String keyWelcomeCampaign = 'islander.welcome-campaign.v1';
 
   final SharedPreferences _prefs;
 
@@ -190,6 +191,11 @@ class StorageService {
   String? getImgToken() => _prefs.getString(keyImgToken);
   Future<bool> setImgToken(String token) =>
       _prefs.setString(keyImgToken, token);
+
+  bool hasSeenWelcomeCampaign(String campaignId) =>
+      _prefs.getString(keyWelcomeCampaign) == campaignId;
+  Future<bool> markWelcomeCampaignSeen(String campaignId) =>
+      _prefs.setString(keyWelcomeCampaign, campaignId);
 
   // Clear all
   Future<bool> clearAll() async {

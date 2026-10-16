@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/router/app_router.dart';
 import 'features/forum/forum_theme.dart';
 import 'features/forum/forum_motion.dart';
+import 'features/welcome/startup_greeting.dart';
 
 class IslanderApp extends ConsumerWidget {
   const IslanderApp({super.key});
@@ -19,7 +20,7 @@ class IslanderApp extends ConsumerWidget {
       routerConfig: AppRouter.router,
       builder: (context, child) => ColoredBox(
         color: Theme.of(context).scaffoldBackgroundColor,
-        child: ForumMotionHost(child: child!),
+        child: StartupGreetingHost(child: ForumMotionHost(child: child!)),
       ),
     );
   }
