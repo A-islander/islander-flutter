@@ -2,25 +2,22 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/router/app_router.dart';
-import '../../main.dart';
 import '../forum/forum_theme.dart';
 import 'banner_manifest.dart';
 import 'banner_repository.dart';
 
-class StartupGreetingHost extends ConsumerStatefulWidget {
+class StartupGreetingHost extends StatefulWidget {
   const StartupGreetingHost({super.key, required this.child});
 
   final Widget child;
 
   @override
-  ConsumerState<StartupGreetingHost> createState() =>
-      _StartupGreetingHostState();
+  State<StartupGreetingHost> createState() => _StartupGreetingHostState();
 }
 
-class _StartupGreetingHostState extends ConsumerState<StartupGreetingHost> {
+class _StartupGreetingHostState extends State<StartupGreetingHost> {
   static const _budget = Duration(milliseconds: 1500);
   late final BannerRepository _repository;
   bool _started = false;
@@ -38,10 +35,7 @@ class _StartupGreetingHostState extends ConsumerState<StartupGreetingHost> {
     final stopwatch = Stopwatch()..start();
     try {
       final manifest = await _repository.load().timeout(_budget);
-      final storage = ref.read(storageServiceProvider);
-      if (!manifest.enabled ||
-          manifest.items.isEmpty ||
-          storage.hasSeenWelcomeCampaign(manifest.campaignId)) {
+      if (!manifest.enabled || manifest.items.isEmpty) {
         return;
       }
 
@@ -57,7 +51,6 @@ class _StartupGreetingHostState extends ConsumerState<StartupGreetingHost> {
       await _warmImage(provider, context).timeout(remaining);
       if (!context.mounted || rootNavigatorKey.currentContext == null) return;
 
-      await storage.markWelcomeCampaignSeen(manifest.campaignId);
       final dialogContext = rootNavigatorKey.currentContext;
       if (dialogContext == null || !dialogContext.mounted) return;
       unawaited(
