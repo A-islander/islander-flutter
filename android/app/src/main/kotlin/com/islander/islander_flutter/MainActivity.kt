@@ -7,11 +7,24 @@ import android.content.Intent
 import android.app.Activity
 
 class MainActivity : FlutterActivity() {
+    private var gameResult: MethodChannel.Result? = null
     private var backupResult: MethodChannel.Result? = null
     private var backupBytes: ByteArray? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "islander/game")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "openSongBar") { result.notImplemented(); return@setMethodCallHandler }
+                if (gameResult != null) { result.error("busy", "游戏已打开", null); return@setMethodCallHandler }
+                gameResult = result
+                try {
+                    startActivityForResult(Intent(this, SongBarActivity::class.java), 8104)
+                } catch (_: Exception) {
+                    gameResult = null
+                    result.error("launch", "无法进入海浪之歌", null)
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "islander/cache_backup")
             .setMethodCallHandler { call, result ->
                 if (call.method != "save") { result.notImplemented(); return@setMethodCallHandler }
@@ -37,6 +50,13 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == 8104) {
+            val pending = gameResult
+            gameResult = null
+            if (resultCode == Activity.RESULT_OK) pending?.success(null)
+            else pending?.error("webview", "游戏页面不可用", null)
+            return
+        }
         if (requestCode != 8103) { super.onActivityResult(requestCode, resultCode, data); return }
         val result = backupResult ?: return
         val bytes = backupBytes

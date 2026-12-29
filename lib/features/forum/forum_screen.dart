@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart'
+    show MethodChannel, PlatformException, MissingPluginException;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -192,6 +195,12 @@ class _ForumScreenState extends ConsumerState<ForumScreen>
                 .clamp(0, 1)
           : 0;
     }
+    // At the top the heading, not the first visible post, is the anchor.
+    if (_scroll.hasClients && _scroll.position.extentBefore == 0) {
+      anchor = null;
+      fraction = 0;
+      page = _startPage;
+    }
     final route = _isThread && _thread != null
         ? _stateSite.route('/post/${_thread!.id}')
         : _route;
@@ -307,6 +316,8 @@ class _ForumScreenState extends ConsumerState<ForumScreen>
     _previousError = null;
     if (_isMine && !ref.read(authProvider).isLoggedIn) {
       setState(() {
+        _restore = null;
+        _restoreAnchor = null;
         _posts = [];
         _count = 0;
         _loading = false;
@@ -393,6 +404,14 @@ class _ForumScreenState extends ConsumerState<ForumScreen>
         );
       }
       if (!mounted || ticket != _request) return;
+      // Older clients saved the first post even with the heading in view.
+      final firstId = (data.root ?? thread)?.id ?? data.posts.firstOrNull?.id;
+      if (_restore != null &&
+          (_restoreAnchor == null ||
+              (_restoreAnchor == firstId && _restore!['fraction'] == 0))) {
+        _restore = null;
+        _restoreAnchor = null;
+      }
       if (_restore != null && _restoreAnchor != null) {
         bool containsAnchor(PostPage value) =>
             value.root?.id == _restoreAnchor ||
@@ -497,7 +516,7 @@ class _ForumScreenState extends ConsumerState<ForumScreen>
               );
             }
           }
-          _restore = null;
+          setState(() => _restore = null);
         } else if (resolve && _targetKey.currentContext != null) {
           Scrollable.ensureVisible(_targetKey.currentContext!, alignment: .12);
         } else if (_scroll.hasClients) {
@@ -530,6 +549,25 @@ class _ForumScreenState extends ConsumerState<ForumScreen>
         });
       }
     }
+  }
+
+  Widget _readingSurface({required Widget child}) {
+    final color = ForumPalette.of(context).surface;
+    // Keep layout active for ensureVisible, but reveal only the settled frame.
+    return ColoredBox(
+      color: color,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          child,
+          if (_restoreAnchor != null && _restore != null && _error == null)
+            ColoredBox(
+              color: color,
+              child: const Center(child: CircularProgressIndicator()),
+            ),
+        ],
+      ),
+    );
   }
 
   bool _onScroll(ScrollNotification notification) {
@@ -698,6 +736,33 @@ class _ForumScreenState extends ConsumerState<ForumScreen>
     _saveState();
     _scaffold.currentState?.closeDrawer();
     context.go(_site.route(route));
+  }
+
+  bool _openingGame = false;
+
+  Future<void> _openSongBar() async {
+    if (_openingGame) return;
+    _openingGame = true;
+    _saveState();
+    _scaffold.currentState?.closeDrawer();
+    try {
+      await const MethodChannel(
+        'islander/game',
+      ).invokeMethod<void>('openSongBar');
+      if (mounted) context.go('/plate/0');
+    } on PlatformException {
+      if (mounted) _gameUnavailable();
+    } on MissingPluginException {
+      if (mounted) _gameUnavailable();
+    } finally {
+      _openingGame = false;
+    }
+  }
+
+  void _gameUnavailable() {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('无法打开海浪之歌，请检查系统 WebView')));
   }
 
   void _open(Post post) {
@@ -921,6 +986,7 @@ class _ForumScreenState extends ConsumerState<ForumScreen>
             boardId: _thread?.plateId ?? widget.boardId,
             boards: boards,
             onNavigate: _navigate,
+            onSongBar: _openSongBar,
             onRetry: () => ref.invalidate(forumBoardsProvider),
           );
           final cookieName = !_site.isIslander
@@ -1184,8 +1250,7 @@ class _ForumScreenState extends ConsumerState<ForumScreen>
                             ],
                             Expanded(
                               child: ForumReadingTransition(
-                                child: ColoredBox(
-                                  color: ForumPalette.of(context).surface,
+                                child: _readingSurface(
                                   child: Column(
                                     children: [
                                       if (!wide && _showSearch)
@@ -1848,6 +1913,7 @@ class _ForumSidebar extends StatelessWidget {
     required this.boardId,
     required this.boards,
     required this.onNavigate,
+    required this.onSongBar,
     required this.onRetry,
     required this.site,
     required this.onSite,
@@ -1863,7 +1929,7 @@ class _ForumSidebar extends StatelessWidget {
   final ForumSite site;
   final String? boardKey;
   final ValueChanged<ForumSite> onSite;
-  final VoidCallback onLocalSearch, onSettings;
+  final VoidCallback onLocalSearch, onSettings, onSongBar;
   @override
   Widget build(BuildContext context) => ColoredBox(
     color: ForumPalette.of(context).surface,
@@ -1933,6 +1999,15 @@ class _ForumSidebar extends StatelessWidget {
                   title: '我的内容',
                   selected: kind == 'mine',
                   onTap: () => onNavigate('/mine'),
+                ),
+              if (site.isIslander &&
+                  !kIsWeb &&
+                  defaultTargetPlatform == TargetPlatform.android)
+                _NavItem(
+                  index: '04',
+                  title: '海浪之歌',
+                  selected: false,
+                  onTap: onSongBar,
                 ),
               Padding(
                 padding: EdgeInsets.symmetric(vertical: 20),

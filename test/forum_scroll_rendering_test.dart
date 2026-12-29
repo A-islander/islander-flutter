@@ -3,8 +3,11 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:islander_flutter/core/router/app_router.dart';
+import 'package:islander_flutter/features/forum/application/forum_state_store.dart';
+import 'package:islander_flutter/features/forum/domain/forum_site.dart';
 import 'package:islander_flutter/features/forum/forum_post_view.dart';
 import 'package:islander_flutter/shared/widgets/pixel_shore.dart';
 
@@ -88,6 +91,55 @@ class DeepReplyFixture extends ForumFixture {
 }
 
 void main() {
+  testWidgets('legacy first-post anchor preserves the timeline heading', (
+    tester,
+  ) async {
+    await pumpForum(tester, DenseForumFixture(), size: const Size(390, 640));
+    final container = ProviderScope.containerOf(
+      tester.element(find.byKey(const Key('forum-scroll'))),
+    );
+    AppRouter.router.go('/sage');
+    await pumpFrames(tester);
+    await container
+        .read(forumStateStoreProvider)
+        .save(
+          site: ForumSite.islander,
+          identity: 'anonymous',
+          route: '/plate/0',
+          page: 0,
+          anchor: 100,
+          historyEpoch: 0,
+        );
+    AppRouter.router.go('/plate/0');
+    await pumpFrames(tester);
+    expect(controller(tester).offset, 0);
+    expect(find.byKey(const ValueKey('post-119')), findsNothing);
+  });
+
+  for (final offset in [0.0, 650.0]) {
+    testWidgets('timeline reopens at saved offset $offset', (tester) async {
+      await pumpForum(tester, DenseForumFixture(), size: const Size(390, 640));
+      controller(tester).jumpTo(offset);
+      await pumpFrames(tester);
+      AppRouter.router.go('/sage');
+      await pumpFrames(tester);
+      AppRouter.router.go('/plate/0');
+      final heading = find
+          .descendant(
+            of: find.byKey(const Key('forum-scroll')),
+            matching: find.text('时间线'),
+          )
+          .hitTestable();
+      for (var frame = 0; frame < 12; frame++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        if (offset > 0) expect(heading, findsNothing);
+      }
+      expect(controller(tester).offset, closeTo(offset, 1));
+      if (offset == 0) expect(heading, findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
+  }
+
   testWidgets('direct reply links still reveal a deep variable-height target', (
     tester,
   ) async {
